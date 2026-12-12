@@ -4,9 +4,9 @@ A menu bar app for Apple silicon Macs that run local AI models. It shows how muc
 
 - **Memory, measured like Activity Monitor.** Memory Used is App Memory + Wired + Compressed, read from the same kernel counters. The bar splits it into your apps, AI models and macOS, then cached and free, with a tick at the GPU memory limit.
 - **Real memory pressure.** Pressure comes from macOS itself, not from a percentage. An orange **Swapping** badge appears while memory is moving to or from disk.
-- **Model switches** for Ollama, LM Studio and MLX (`mlx_lm.server`). Draw Things and `llama-server` appear as read-only rows with their memory.
+- **Model switches** for Ollama, LM Studio and MLX (`mlx_lm.server`). Draw Things and `llama-server` show up in Top apps by memory, tagged AI.
 - **Fit check.** Loading a model asks first when it won't fit in the room left, or when the Mac has been swapping in the last 30 seconds.
-- **Top apps by memory,** with each app's helper processes added together and a quit button (with confirmation) for each. Parts of macOS show a lock instead.
+- **Top apps by memory,** with each app's helper processes added together and a quit button (with confirmation) for each. Parts of macOS show a lock instead. Ollama and LM Studio show the model memory they report, because a model file mapped into memory for the GPU doesn't count toward the app's own footprint.
 
 ## Requirements
 

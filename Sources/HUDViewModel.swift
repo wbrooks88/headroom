@@ -191,15 +191,10 @@ final class HUDViewModel: ObservableObject {
         async let ollamaResult = ollama.fetch()
         async let lmStudioResult = lmStudio.fetch()
         async let scanned = Task.detached(priority: .utility) { ProcessInspector.scanAIProcesses() }.value
-        async let usageScan = Task.detached(priority: .utility) { ProcessInspector.scanMemoryUsage(limit: 8) }.value
+        async let usageScan = Task.detached(priority: .utility) { ProcessInspector.scanMemoryUsage(limit: 200) }.value
         let (ollamaFetch, lmStudioFetch, processes, scan) = await (ollamaResult, lmStudioResult, scanned, usageScan)
 
         usage = scan
-        let apps = scan.top
-        topApps = apps
-        let liveApps = Set(apps.map(\.id))
-        if let id = pendingQuitID, !liveApps.contains(id) { pendingQuitID = nil }
-        quitErrors = quitErrors.filter { liveApps.contains($0.key) }
 
         // MLX: one row per cached repo, marked loaded when a server runs it; servers for other models get their own row.
         let servers = processes.filter { $0.kind == .mlxServer }
@@ -256,6 +251,7 @@ final class HUDViewModel: ObservableObject {
             }
             return $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
         }
+        updateTopApps(from: scan.top)
         launchedMLX = launchedMLX.filter { $0.value.isRunning }
         apply(MemoryMonitor.read())
     }
@@ -335,6 +331,56 @@ final class HUDViewModel: ObservableObject {
         }
         busy.remove(model.id)
         await refresh()
+    }
+
+    /// The 8 largest apps. Ollama and LM Studio rows show the model memory the runtime reports:
+    /// a model file mapped into memory for the GPU doesn't count toward the process's own footprint.
+    private func updateTopApps(from entries: [AppMemoryEntry]) {
+        var reported: [AIBackend: Int64] = [:]
+        for backend in [AIBackend.ollama, .lmStudio] {
+            reported[backend] = models
+                .filter { $0.backend == backend && $0.isLoaded }
+                .reduce(Int64(0)) { $0 + $1.memoryBytes }
+        }
+
+        var adjusted: [AppMemoryEntry] = []
+        var found: Set<AIBackend> = []
+        for var entry in entries {
+            if let backend = runtime(of: entry), let bytes = reported[backend] {
+                found.insert(backend)
+                if bytes > entry.footprintBytes {
+                    entry.footprintBytes = bytes
+                    entry.reportedByRuntime = true
+                }
+            }
+            adjusted.append(entry)
+        }
+        // A runtime holding models but with no process we can measure still gets a row.
+        for (backend, bytes) in reported where bytes > 0 && !found.contains(backend) {
+            adjusted.append(AppMemoryEntry(
+                id: "runtime:\(backend.rawValue)",
+                name: backend.rawValue,
+                bundlePath: nil,
+                pids: [],
+                footprintBytes: bytes,
+                isProtected: false,
+                isAIRuntime: true,
+                reportedByRuntime: true
+            ))
+        }
+
+        let top = Array(adjusted.sorted { $0.footprintBytes > $1.footprintBytes }.prefix(8))
+        topApps = top
+        let live = Set(top.map(\.id))
+        if let id = pendingQuitID, !live.contains(id) { pendingQuitID = nil }
+        quitErrors = quitErrors.filter { live.contains($0.key) }
+    }
+
+    private func runtime(of entry: AppMemoryEntry) -> AIBackend? {
+        let bundle = ((entry.bundlePath ?? "") as NSString).lastPathComponent.lowercased()
+        if bundle == "ollama.app" || entry.name.lowercased() == "ollama" { return .ollama }
+        if bundle == "lm studio.app" { return .lmStudio }
+        return nil
     }
 
     /// Quits an app the way the Dock does (it may ask to save), or force quits it.

@@ -72,12 +72,15 @@ struct AppMemoryEntry: Identifiable, Equatable {
     let name: String
     /// The .app bundle, or nil for a process outside any app.
     let bundlePath: String?
+    /// Empty for a row made from a runtime's own report, which has no process to quit.
     let pids: [pid_t]
-    let footprintBytes: Int64
+    var footprintBytes: Int64
     /// Part of macOS: shown, but without a quit button.
     let isProtected: Bool
     /// A model runtime (Ollama, LM Studio, MLX, Draw Things, llama-server).
     let isAIRuntime: Bool
+    /// The memory figure comes from the runtime (Ollama, LM Studio), not the process footprint.
+    var reportedByRuntime = false
 }
 
 /// One measurement of every process this user can see, split three ways.

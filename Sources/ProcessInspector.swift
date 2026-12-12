@@ -80,10 +80,14 @@ enum ProcessInspector {
         for pid in allPIDs() where pid != ownPID {
             guard let bytes = footprint(of: pid), bytes > 0 else { continue }
             let path = processPath(pid)
+            let shortName = processName(pid)
+            // Framework Python runs inside a Python.app bundle, but it's a script runner, not an app:
+            // group it by the script it runs, so an MLX server counts as an AI model and not as an app.
+            let isPython = shortName.lowercased().hasPrefix("python")
             let key: String
             var group: MemoryGroup
 
-            if let range = path.range(of: ".app/") {
+            if !isPython, let range = path.range(of: ".app/") {
                 let bundle = String(path[..<range.lowerBound]) + ".app"
                 if bundle == ownBundle { continue }
                 let bundleName = (bundle as NSString).lastPathComponent
@@ -95,12 +99,11 @@ enum ProcessInspector {
                     isAIRuntime: aiBundles.contains(bundleName.lowercased())
                 )
             } else {
-                let shortName = processName(pid)
                 let executable = path.isEmpty ? shortName : (path as NSString).lastPathComponent
                 guard !executable.isEmpty else { continue }
                 var name = executable
                 var script = ""
-                if shortName.lowercased().hasPrefix("python"), let found = scriptName(arguments(of: pid)) {
+                if isPython, let found = scriptName(arguments(of: pid)) {
                     script = found
                     name += " · " + found
                 }

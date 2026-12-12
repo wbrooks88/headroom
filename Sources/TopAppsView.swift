@@ -76,7 +76,11 @@ struct AppMemoryRow: View {
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .fixedSize()
-                if entry.isProtected {
+                    .help(memoryHelp)
+                if entry.pids.isEmpty {
+                    Spacer()
+                        .frame(width: 18)
+                } else if entry.isProtected {
                     Image(systemName: "lock.fill")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
@@ -116,9 +120,20 @@ struct AppMemoryRow: View {
     private var quitTitle: String { entry.bundlePath != nil ? "Quit" : "Stop" }
 
     private var confirmationMessage: String {
-        entry.bundlePath != nil
+        if entry.isAIRuntime {
+            return "Quitting \(entry.name) unloads every model it's running. To free one model, use its switch below."
+        }
+        return entry.bundlePath != nil
             ? "Quit \(entry.name)? It may ask to save first. Force Quit loses unsaved work."
             : "Stop \(entry.name)? Force Quit stops it at once."
+    }
+
+    private var memoryHelp: String {
+        if entry.reportedByRuntime {
+            return "Model memory reported by \(entry.name). Models are mapped into memory for the GPU, "
+                + "which macOS doesn't count toward the app itself. Use the model switches to free it."
+        }
+        return "Memory footprint, the same figure as Activity Monitor's Memory column."
     }
 
     private var confirmation: some View {

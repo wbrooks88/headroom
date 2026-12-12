@@ -75,7 +75,7 @@ struct HUDView: View {
     private var modelList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                if vm.filteredModels.isEmpty && (vm.selectedFilter != nil || vm.otherProcesses.isEmpty) {
+                if vm.filteredModels.isEmpty {
                     VStack(spacing: 4) {
                         Text("No models found.")
                             .font(.subheadline)
@@ -103,12 +103,6 @@ struct HUDView: View {
                     }
                 }
 
-                if vm.selectedFilter == nil && !vm.otherProcesses.isEmpty {
-                    SectionLabel(title: "Other processes")
-                    ForEach(vm.otherProcesses) { process in
-                        ProcessRow(process: process)
-                    }
-                }
             }
             .padding(.trailing, 4)
         }
@@ -117,9 +111,8 @@ struct HUDView: View {
 
     /// A ScrollView in a menu bar window has no natural height, so size it from its contents.
     private var listHeight: CGFloat {
-        let showOthers = vm.selectedFilter == nil && !vm.otherProcesses.isEmpty
-        let rows = vm.loadedModels.count + vm.installedModels.count + (showOthers ? vm.otherProcesses.count : 0)
-        let headers = [!vm.loadedModels.isEmpty, !vm.installedModels.isEmpty, showOthers].filter { $0 }.count
+        let rows = vm.loadedModels.count + vm.installedModels.count
+        let headers = [!vm.loadedModels.isEmpty, !vm.installedModels.isEmpty].filter { $0 }.count
         let extras = (vm.fitWarning != nil ? 70 : 0) + vm.errors.count * 30
         let estimate = CGFloat(rows * 42 + headers * 24 + extras + 8)
         return min(380, max(80, estimate))
@@ -178,8 +171,8 @@ struct MemorySection: View {
                 appsBytes: vm.appsShareBytes,
                 macOSBytes: vm.macOSShareBytes
             )
-            .frame(height: 12)
-            .padding(.vertical, 3)
+            .frame(height: 14)
+            .padding(.vertical, 5)
             .help(activityMonitorHelp(memory))
 
             LazyVGrid(
@@ -191,9 +184,9 @@ struct MemorySection: View {
                 alignment: .leading,
                 spacing: 4
             ) {
+                LegendItem(color: MemoryColors.ai, title: "AI models", bytes: vm.aiShareBytes)
                 LegendItem(color: MemoryColors.yourApps, title: "Your apps", bytes: vm.appsShareBytes)
                 LegendItem(color: MemoryColors.macOS, title: "macOS", bytes: vm.macOSShareBytes)
-                LegendItem(color: MemoryColors.ai, title: "AI models", bytes: vm.aiShareBytes)
                 LegendItem(color: MemoryColors.cached, title: "Cached", bytes: memory.cachedBytes)
                 LegendItem(color: MemoryColors.free, title: "Free", bytes: memory.freeBytes)
             }
@@ -226,7 +219,8 @@ struct MemorySection: View {
 }
 
 enum MemoryColors {
-    static let yourApps = Color.purple
+    /// A muted lavender, so it doesn't jump out next to the blue.
+    static let yourApps = Color(red: 0.62, green: 0.50, blue: 0.94)
     static let macOS = Color.teal
     static let ai = Color.blue
     static let cached = Color.gray.opacity(0.5)
@@ -252,23 +246,23 @@ struct MemoryBar: View {
             let filled = segments.reduce(Int64(0)) { $0 + max(0, $1.1) }
             let scale = Double(max(memory.totalBytes, filled, 1))
 
-            ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(MemoryColors.free)
-                HStack(spacing: 0) {
-                    ForEach(segments.indices, id: \.self) { index in
-                        segments[index].0
-                            .frame(width: width * CGFloat(Double(max(0, segments[index].1)) / scale))
-                    }
+            let height = geo.size.height
+            HStack(spacing: 0) {
+                ForEach(segments.indices, id: \.self) { index in
+                    segments[index].0
+                        .frame(width: width * CGFloat(Double(max(0, segments[index].1)) / scale))
                 }
-                .frame(width: width, alignment: .leading)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
-
+            }
+            .frame(width: width, height: height, alignment: .leading)
+            .background(MemoryColors.free)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .overlay(alignment: .leading) {
                 if memory.gpuCeilingBytes > 0 {
-                    Rectangle()
+                    let x = min(width - 3, width * CGFloat(Double(memory.gpuCeilingBytes) / scale))
+                    Capsule()
                         .fill(Color.primary)
-                        .frame(width: 2, height: geo.size.height + 6)
-                        .offset(x: min(width - 2, width * CGFloat(Double(memory.gpuCeilingBytes) / scale)))
+                        .frame(width: 3, height: height + 8)
+                        .offset(x: max(0, x - 1.5))
                         .help("GPU memory limit: \(Bytes.amount(memory.gpuCeilingBytes))")
                 }
             }
@@ -466,27 +460,6 @@ struct ModelRow: View {
         let minutes = Int((seconds / 60).rounded())
         if minutes < 120 { return "unloads in \(minutes) min" }
         return "unloads in \(minutes / 60) h"
-    }
-}
-
-struct ProcessRow: View {
-    let process: AIProcess
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Circle()
-                .fill(Color.blue.opacity(0.6))
-                .frame(width: 8, height: 8)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(process.label)
-                    .font(.subheadline.weight(.medium))
-                Text("\(Bytes.gb(process.footprintBytes)) in memory · read-only")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-        }
-        .help("Process \(process.pid). It has no load or unload API, so the HUD shows its memory only.")
     }
 }
 
