@@ -1,0 +1,17 @@
+# Build output
+build/
+dist/
+build.log
+
+# Local signing settings (your certificate and notary profile)
+release.env
+
+# macOS
+.DS_Store
+
+# Editors and tools
+.vscode/
+.swiftpm/
+xcuserdata/
+*.xcuserstate
+.claude/settings.local.json
